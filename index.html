@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>鸡哥三格缓存</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#26355e 0%,#10182e 55%,#070b16 100%);color:#eef2ff;font-family:"PingFang SC","Microsoft YaHei",sans-serif;display:flex;flex-direction:column;align-items:center;padding:26px 16px 42px}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px;text-decoration:none;color:#ffe9a8;font-weight:800}
+  .brand img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid #ffc94d}
+  h1{font-size:clamp(27px,6vw,42px);letter-spacing:2px;text-align:center}
+  h1 .gold{color:#ffc94d}
+  .sub{margin-top:9px;color:#b9c4e8;font-size:14px;text-align:center;line-height:1.75;max-width:460px}
+  .chicken{margin:16px 0 2px;animation:bob 2.2s ease-in-out infinite}
+  .chicken img{width:104px;height:104px;border-radius:24px;object-fit:cover;border:3px solid rgba(255,201,77,.65);display:block}
+  @keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-8px) rotate(2deg)}}
+  .speech{background:#fff8e6;color:#333;border-radius:14px;padding:10px 16px;font-size:15px;max-width:430px;text-align:center;position:relative;line-height:1.6;margin-top:12px}
+  .speech:before{content:"";position:absolute;top:-8px;left:50%;transform:translateX(-50%);border:8px solid transparent;border-bottom-color:#fff8e6;border-top:0}
+  .panel{margin-top:24px;width:min(480px,94vw);background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:20px 18px 22px;box-shadow:0 18px 40px rgba(0,0,0,.45)}
+  .meta{display:flex;justify-content:space-between;font-size:13px;color:#b9c4e8;margin-bottom:14px}
+  .meta b{color:#ffc94d;font-size:16px}
+  .req{display:flex;gap:12px;align-items:stretch}
+  .reqcard{flex:1;background:#fff8e6;color:#2c2c2c;border-radius:16px;padding:14px;text-align:center}
+  .reqcard.next{background:rgba(255,255,255,.1);color:#dbe4ff;border:1px dashed rgba(255,255,255,.35)}
+  .reqcard .lab{font-size:12px;opacity:.7;letter-spacing:2px}
+  .reqcard .ico{font-size:44px;margin:6px 0 2px}
+  .reqcard .nm{font-size:18px;font-weight:800}
+  .slots{display:flex;gap:12px;margin-top:16px}
+  .slot{flex:1;border:none;cursor:pointer;border-radius:16px;padding:16px 6px 13px;background:linear-gradient(160deg,#2c3d6e,#1a2547);color:#eef2ff;box-shadow:inset 0 0 0 2px rgba(255,201,77,.3),0 10px 22px rgba(0,0,0,.4);transition:transform .15s;font-family:inherit}
+  .slot:hover:not(:disabled){transform:translateY(-5px)}
+  .slot:disabled{cursor:default;opacity:.85}
+  .slot .ico{font-size:42px;display:block}
+  .slot .nm{font-size:16px;font-weight:800;display:block;margin-top:4px}
+  .slot .key{font-size:11px;color:#9fb0dd;display:block;margin-top:3px}
+  .slot.hit{box-shadow:0 0 0 3px #4ade80,0 10px 22px rgba(0,0,0,.4)}
+  .slot.evictable{box-shadow:0 0 0 3px #ff5a4e,0 10px 22px rgba(0,0,0,.4)}
+  .hint{margin-top:16px;text-align:center;font-size:15px;line-height:1.65;min-height:48px}
+  .hint b{color:#ffc94d}
+  .readbtn{display:none;margin:6px auto 0;border:none;cursor:pointer;border-radius:999px;padding:13px 34px;font-size:17px;font-weight:800;background:#4ade80;color:#0b2e17;font-family:inherit}
+  .readbtn.show{display:block}
+  .trail{margin-top:16px;font-size:13px;color:#b9c4e8;line-height:1.9;border-top:1px dashed rgba(255,255,255,.2);padding-top:12px;min-height:24px}
+  .result{display:none;margin-top:22px;width:min(480px,94vw);background:rgba(255,248,230,.97);color:#2c2c2c;border-radius:18px;padding:24px 22px;text-align:center;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+  .result.show{display:block;animation:pop .35s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
+  .score{font-size:46px;font-weight:900;color:#d63a2f}
+  .verdict{font-size:18px;font-weight:800;margin-top:4px}
+  .rdesc{margin-top:10px;font-size:14px;color:#555;line-height:1.75;text-align:left;white-space:pre-line}
+  .btns{margin-top:18px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  button.act{border:none;cursor:pointer;border-radius:999px;padding:11px 22px;font-size:15px;font-weight:700;font-family:inherit}
+  .again{background:#10182e;color:#ffe9a8}
+  .copy{background:#ff5a4e;color:#fff}
+  .foot{margin-top:28px;font-size:12px;color:#8b98c4;text-align:center;line-height:1.8}
+  .foot a{color:#ffc94d;text-decoration:none}
+</style>
+</head>
+<body>
+<a class="brand" href="https://x.com/CyberJige" target="_blank" rel="noopener"><img src="logo.jpg" alt="鸡哥"><span>鸡哥 @CyberJige</span></a>
+<h1>🧠 鸡哥<span class="gold">三格缓存</span></h1>
+<p class="sub">鸡窝的记忆只有三格，接下来有五个请求排队。<br>在缓存里就点「读取」得分；不在，就得亲手删掉一格给它腾地方。</p>
+<a class="chicken" href="https://x.com/CyberJige" target="_blank" rel="noopener"><img src="logo.jpg" alt="鸡哥"></a>
+<div class="speech" id="speech">先说好，删错了别怪鸡哥。鸡脑就三格，你的也差不多。</div>
+
+<div class="panel" id="panel">
+  <div class="meta"><span>第 <b id="stepNo">1</b> / 5 步</span><span>命中 <b id="scoreNo">0</b> 分</span></div>
+  <div class="req">
+    <div class="reqcard"><div class="lab">现在要</div><div class="ico" id="curIco">📄</div><div class="nm" id="curNm">律师函</div></div>
+    <div class="reqcard next"><div class="lab">下一个</div><div class="ico" id="nxtIco">🏀</div><div class="nm" id="nxtNm">篮球</div></div>
+  </div>
+  <div class="slots" id="slots"></div>
+  <p class="hint" id="hint"></p>
+  <button class="readbtn" id="readBtn">读取 ✅ +1 分</button>
+  <div class="trail" id="trail">轨迹：还没开始删，谁先被牺牲还不知道。</div>
+</div>
+
+<div class="result" id="result">
+  <div class="score" id="finalScore">3 / 5</div>
+  <div class="verdict" id="verdict"></div>
+  <p class="rdesc" id="rdesc"></p>
+  <div class="btns">
+    <button class="act again" id="againBtn">再删一轮</button>
+    <button class="act copy" id="copyBtn">复制战绩</button>
+  </div>
+</div>
+
+<p class="foot">鸡哥每日小玩意 · 零依赖单文件，点开就能玩<br><a href="https://x.com/CyberJige" target="_blank" rel="noopener">@CyberJige</a> · 鸡脑三格，荔枝一点</p>
+
+<script>
+var ITEMS = {
+  A:{ico:"🏀",nm:"篮球"},
+  B:{ico:"🌽",nm:"饲料"},
+  C:{ico:"🪶",nm:"鸡毛"},
+  D:{ico:"📄",nm:"律师函"}
+};
+var SEQ = ["D","A","B","D","C"];
+var cache, step, score, trail, firstEvict, locked;
+
+function $(id){return document.getElementById(id);}
+function render(){
+  var cur = SEQ[step], nxt = step+1 < SEQ.length ? SEQ[step+1] : null;
+  $("stepNo").textContent = Math.min(step+1,5);
+  $("scoreNo").textContent = score;
+  $("curIco").textContent = ITEMS[cur].ico;
+  $("curNm").textContent = ITEMS[cur].nm;
+  $("nxtIco").textContent = nxt ? ITEMS[nxt].ico : "🏁";
+  $("nxtNm").textContent = nxt ? ITEMS[nxt].nm : "没了";
+  var hit = cache.indexOf(cur) >= 0;
+  var box = $("slots"); box.innerHTML = "";
+  cache.forEach(function(k,i){
+    var b = document.createElement("button");
+    b.className = "slot" + (hit && k===cur ? " hit" : (!hit ? " evictable" : ""));
+    b.disabled = hit || locked;
+    b.innerHTML = '<span class="ico">'+ITEMS[k].ico+'</span><span class="nm">'+ITEMS[k].nm+'</span><span class="key">第 '+(i+1)+' 格 · 按 '+(i+1)+'</span>';
+    b.onclick = function(){ evict(i); };
+    box.appendChild(b);
+  });
+  $("readBtn").className = "readbtn" + (hit && !locked ? " show" : "");
+  $("hint").innerHTML = hit
+    ? "<b>"+ITEMS[cur].nm+"</b> 还在缓存里，没被你删掉。点读取，白捡一分。"
+    : "<b>"+ITEMS[cur].nm+"</b> 不在缓存里。点一格删掉它，给它腾地方——想清楚，下一个要的是 <b>"+(nxt?ITEMS[nxt].nm:"没了")+"</b>。";
+  $("trail").textContent = trail.length ? "轨迹：" + trail.join("　") : "轨迹：还没开始删，谁先被牺牲还不知道。";
+}
+function advance(){
+  step++;
+  if(step >= SEQ.length){ finish(); } else { render(); }
+}
+function evict(i){
+  if(locked) return;
+  var cur = SEQ[step], old = cache[i];
+  if(firstEvict === null) firstEvict = old;
+  cache[i] = cur;
+  trail.push("第"+(step+1)+"步删了"+ITEMS[old].nm+"→装"+ITEMS[cur].nm);
+  $("speech").textContent = old==="C" ? "删鸡毛？有点东西，鸡哥先不夸。" : "把"+ITEMS[old].nm+"删了？行，鸡哥记下了，后面别哭。";
+  advance();
+}
+$("readBtn").onclick = function(){
+  if(locked) return;
+  var cur = SEQ[step];
+  score++;
+  trail.push("第"+(step+1)+"步命中"+ITEMS[cur].nm+"+1");
+  $("speech").textContent = "命中。看来你删人的时候还留了点荔枝。";
+  advance();
+};
+document.addEventListener("keydown", function(e){
+  if(locked || step >= SEQ.length) return;
+  var cur = SEQ[step], hit = cache.indexOf(cur) >= 0;
+  if(hit && (e.key===" " || e.key==="Enter")){ e.preventDefault(); $("readBtn").click(); }
+  if(!hit && ["1","2","3"].indexOf(e.key) >= 0){ evict(Number(e.key)-1); }
+});
+function finish(){
+  locked = true;
+  $("panel").style.display = "none";
+  $("finalScore").textContent = score + " / 5";
+  var v, d;
+  if(score >= 3){
+    v = "通关。鸡脑三格，你用得比鸡哥还省。";
+    d = "你第一个删的是"+ITEMS[firstEvict].nm+"，后面该命中的全命中了。\n满分就是 3 分——五步里有两步注定要删人，能删对已经是高手。";
+  } else if(firstEvict === "A"){
+    v = "没通关。你第一个删错了篮球。";
+    d = "第一步把篮球删了，第二步它就回来找你，后面全在补窟窿。\n正确删法：先删鸡毛，它要到最后一步才回来。";
+  } else if(firstEvict === "B"){
+    v = "没通关。删饲料本来能赢，你第二刀砍错了。";
+    d = "先删饲料、第三步再删篮球，也能拿满 3 分。你中间手滑了。\n另一条活路：先删鸡毛，它最后一步才回来。";
+  } else {
+    v = "没通关。第一步删对了，后面手滑了。";
+    d = "第一刀没砍错，后面哪一步删错自己看轨迹。\n满分 3 分，再来一轮手别抖。";
+  }
+  $("verdict").textContent = v;
+  $("rdesc").textContent = d + "\n\n轨迹：" + trail.join("　");
+  $("result").className = "result show";
+  $("speech").textContent = score >= 3 ? "行，你这脑子能当鸡窝的内存条。" : "看吧，知道下一步要什么，还是舍不得删。这就是鸡脑。";
+}
+function reset(){
+  cache = ["A","B","C"]; step = 0; score = 0; trail = []; firstEvict = null; locked = false;
+  $("panel").style.display = "";
+  $("result").className = "result";
+  $("speech").textContent = "先说好，删错了别怪鸡哥。鸡脑就三格，你的也差不多。";
+  render();
+}
+$("againBtn").onclick = reset;
+$("copyBtn").onclick = function(){
+  var txt = "🧠 鸡哥三格缓存，我拿了 " + score + "/5" + (score>=3 ? "，通关了" : "，没通关") + "。第一个删的是" + ITEMS[firstEvict].nm + "。你删谁？ https://ikun-jige.github.io/jige-cache-three/";
+  function done(){ $("copyBtn").textContent = "已复制，去炫耀吧"; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(done, function(){ window.prompt("复制这段战绩：", txt); });
+  } else { window.prompt("复制这段战绩：", txt); }
+};
+reset();
+</script>
+</body>
+</html>
